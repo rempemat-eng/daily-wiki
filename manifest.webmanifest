@@ -1,0 +1,14 @@
+{
+  "name": "Daily Wiki",
+  "short_name": "Daily Wiki",
+  "description": "One random Wikipedia article a day, two re-rolls, and a short quiz.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef0ea",
+  "theme_color": "#eef0ea",
+  "icons": [
+    {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

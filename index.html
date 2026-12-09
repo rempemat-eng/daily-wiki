@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Wiki</title>
+<meta name="description" content="One random Wikipedia article a day in your language and length, two re-rolls, and a short quiz.">
+<meta name="theme-color" content="#eef0ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1311" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily Wiki">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a page-a-day calendar. One column, the date leaf on top,
+   three leaves for today's draws (one face up, two face down), then the
+   article and its quiz. */
+:root{
+  --paper:#eef0ea; --card:#fbfcf9; --ink:#161b18; --muted:#5a655e; --line:#d3d9d0;
+  --accent:#2343c9; --accent-ink:#ffffff; --accent-soft:#e3e8fb;
+  --good:#1c7a4b; --good-soft:#dff1e6; --bad:#b4372a; --bad-soft:#f8e2de;
+  --ui:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --read:"Literata",Georgia,"Noto Serif","Times New Roman",serif;
+  --r:14px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#0f1311; --card:#171c19; --ink:#e9ede8; --muted:#98a49c; --line:#2b332e;
+    --accent:#97abff; --accent-ink:#0c1230; --accent-soft:#1d2544;
+    --good:#63c693; --good-soft:#14301f; --bad:#f08b78; --bad-soft:#3a1b16;
+    color-scheme:dark;
+  }
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:16px;line-height:1.45;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:680px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.small{font-size:13px;color:var(--muted)}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+
+/* buttons */
+.btn{font:inherit;font-weight:600;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--card);
+  padding:10px 18px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* header */
+.top{display:flex;align-items:center;gap:14px}
+.leaf{flex:none;width:58px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--card);text-align:center}
+.leaf-m{display:block;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;letter-spacing:.14em;padding:3px 0 2px}
+.leaf-d{display:block;font-size:30px;font-weight:800;line-height:1.15;padding-bottom:3px;font-variant-numeric:tabular-nums}
+.top-t{flex:1;min-width:0}
+.top-t h1{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.top-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.streak{color:var(--accent)}
+.streak::before{content:" · ";color:var(--muted)}
+@media (max-width:420px){.top-t h1{font-size:24px}.top-a .btn{padding:8px 14px}}
+
+/* settings */
+.settings{padding:18px;display:flex;flex-direction:column;gap:18px}
+.settings h2{font-size:20px;font-weight:700}
+.field{display:flex;flex-direction:column;gap:8px}
+.field label,.field .lab{font-weight:600;font-size:15px}
+select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+.range{position:relative;height:36px}
+.range .track,.range .fill{position:absolute;top:16px;height:4px;border-radius:2px}
+.range .track{left:14px;right:14px;background:var(--line)}
+.range .fill{background:var(--accent)}
+.range input{position:absolute;left:0;top:0;width:100%;height:36px;margin:0;padding:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+.range input::-webkit-slider-runnable-track{background:none;height:36px}
+.range input::-moz-range-track{background:none}
+.range input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:28px;height:28px;border-radius:50%;background:var(--card);border:3px solid var(--accent);margin-top:4px;cursor:grab}
+.range input::-moz-range-thumb{pointer-events:auto;width:22px;height:22px;border-radius:50%;background:var(--card);border:3px solid var(--accent);cursor:grab}
+.range input:focus-visible{outline:none}
+.range input:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:2px}
+.range input:focus-visible::-moz-range-thumb{outline:3px solid var(--accent);outline-offset:2px}
+.ticks{display:flex;justify-content:space-between;padding:0 4px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ticks span{width:20px;text-align:center}
+.readout{font-size:15px}
+.readout b{font-weight:700}
+.settings-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+
+/* notice */
+.notice{padding:12px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:15px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.notice.err{background:var(--bad-soft)}
+.notice span{flex:1;min-width:200px}
+
+/* deck */
+main{display:flex;flex-direction:column;gap:16px}
+.deck{display:flex;flex-direction:column;gap:12px}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slot{font:inherit;text-align:left;color:var(--ink);min-height:92px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);
+  display:flex;flex-direction:column;gap:4px;min-width:0}
+button.slot{cursor:pointer}
+.slot .no{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.slot .ttl{font-size:14px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.slot .sc{margin-top:auto;font-size:12px;font-weight:600;color:var(--good)}
+.slot[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.slot[aria-pressed="true"] .no{color:var(--accent)}
+.slot.hid{border-style:dashed;color:var(--muted);
+  background:repeating-linear-gradient(135deg,transparent 0 9px,var(--line) 9px 10px),var(--paper)}
+.slot.hid .ttl{font-weight:500;color:var(--muted)}
+.deck-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+
+/* article */
+.article{overflow:hidden}
+.hero{display:block;width:100%;max-width:100%;height:auto;max-height:280px;object-fit:cover;object-position:center 30%;background:var(--line)}
+.art-in{padding:20px 18px 20px;display:flex;flex-direction:column;gap:14px}
+.art-head{display:flex;flex-direction:column;gap:6px}
+.art-head h2{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1;overflow-wrap:anywhere}
+.art-desc{font-size:17px;color:var(--muted)}
+.read{font-family:var(--read);font-size:18px;line-height:1.62;display:flex;flex-direction:column;gap:14px;max-width:65ch;overflow-wrap:break-word}
+.read h3{font-family:var(--ui);font-size:19px;font-weight:700;margin-top:8px}
+.skel{height:14px;border-radius:7px;background:var(--line);opacity:.7}
+.art-act{display:flex;flex-wrap:wrap;gap:10px}
+
+/* quiz */
+.quiz{padding:20px 18px;display:flex;flex-direction:column;gap:16px}
+.quiz h2{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.q{display:flex;flex-direction:column;gap:10px;padding-top:16px;border-top:1px solid var(--line)}
+.q-text{font-family:var(--read);font-size:18px;line-height:1.55;overflow-wrap:break-word}
+.gap{display:inline-block;min-width:4.5em;border-bottom:2px solid var(--accent);text-align:center;font-family:var(--ui);font-weight:700;padding:0 6px;line-height:1.2}
+.gap.ok{color:var(--good);border-color:var(--good)}
+.gap.no{color:var(--bad);border-color:var(--bad)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:520px){.opts{grid-template-columns:1fr}}
+.opt{font:inherit;font-weight:600;text-align:left;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;
+  padding:11px 14px;min-height:46px;cursor:pointer;overflow-wrap:anywhere;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.opt:disabled{cursor:default;opacity:1;color:var(--muted)}
+.opt.ok{background:var(--good-soft);border-color:var(--good);color:var(--ink)}
+.opt.no{background:var(--bad-soft);border-color:var(--bad);color:var(--ink)}
+.opt .tag{font-size:12px;font-weight:700;white-space:nowrap}
+.opt.ok .tag{color:var(--good)} .opt.no .tag{color:var(--bad)}
+.score{padding:14px 16px;border-radius:12px;background:var(--accent-soft);display:flex;flex-direction:column;gap:2px}
+.score b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.quiz-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dots{display:flex;gap:6px}
+.dot{width:13px;height:13px;border-radius:50%;border:2px solid var(--line)}
+.dot.ok{background:var(--good);border-color:var(--good)}
+.dot.no{border-color:var(--bad);border-width:4px}
+.hist{padding:4px 18px}
+.hist summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:44px}
+.hist ul{list-style:none;margin:0;padding:0 0 12px;display:flex;flex-direction:column;gap:12px}
+.hist li{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:10px}
+.hist a{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+footer{font-size:12.5px;color:var(--muted);line-height:1.5}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="leaf" aria-hidden="true"><span class="leaf-m" id="leaf-m">&nbsp;</span><span class="leaf-d" id="leaf-d">&nbsp;</span></div>
+    <div class="top-t">
+      <p class="eyebrow"><span id="weekday">Today</span><span id="streak" class="streak" hidden></span></p>
+      <h1>Daily Wiki</h1>
+    </div>
+    <div class="top-a">
+      <button class="btn ghost" id="btn-settings" type="button" aria-expanded="false" aria-controls="settings">Settings</button>
+    </div>
+  </header>
+
+  <section class="card settings" id="settings" hidden aria-labelledby="settings-h">
+    <h2 id="settings-h">Settings</h2>
+    <div class="field">
+      <label for="lang">Wikipedia language</label>
+      <select id="lang"></select>
+    </div>
+    <div class="field">
+      <span class="lab" id="len-lab">Article length, in minutes of reading</span>
+      <div class="range" role="group" aria-labelledby="len-lab">
+        <div class="track"></div><div class="fill" id="len-fill"></div>
+        <input type="range" id="len-min" min="0" max="10" step="1" value="2" aria-label="Shortest article, slider stop">
+        <input type="range" id="len-max" min="0" max="10" step="1" value="5" aria-label="Longest article, slider stop">
+      </div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+      <p class="readout" id="len-read"></p>
+    </div>
+    <div class="settings-foot">
+      <button class="btn accent" id="btn-save" type="button">Save settings</button>
+      <p class="small" id="settings-note"></p>
+    </div>
+  </section>
+
+  <div class="notice" id="notice" role="status" hidden><span id="notice-text"></span><button class="btn ghost" id="notice-btn" type="button" hidden>Try again</button></div>
+
+  <main id="main" hidden>
+    <section class="deck" aria-label="Today's three articles">
+      <div class="slots" id="slots"></div>
+      <div class="deck-foot">
+        <button class="btn" id="btn-reroll" type="button">Re-roll</button>
+        <p class="small" id="reroll-note"></p>
+      </div>
+    </section>
+    <article class="card article" id="article"></article>
+    <section class="card quiz" id="quiz" aria-label="Quiz"></section>
+  </main>
+
+  <details class="card hist" id="history" hidden>
+    <summary>Earlier days</summary>
+    <ul id="hist-list"></ul>
+  </details>
+
+  <footer>
+    <p>Articles and images load live from <a href="https://www.wikipedia.org/" target="_blank" rel="noopener">Wikipedia</a>; text is available under CC BY-SA 4.0. Quiz questions are gap-fills built automatically from the article's own sentences. Your settings, today's draws and your streak are stored only in this browser.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- constants ---------- */
+const LANGS = [
+  ["en","English"],["simple","Simple English"],["de","Deutsch"],["fr","Français"],["es","Español"],["it","Italiano"],
+  ["pt","Português"],["nl","Nederlands"],["sv","Svenska"],["da","Dansk"],["no","Norsk"],["fi","Suomi"],["pl","Polski"],
+  ["cs","Čeština"],["hu","Magyar"],["ro","Română"],["ca","Català"],["el","Ελληνικά"],["tr","Türkçe"],["ru","Русский"],
+  ["uk","Українська"],["ar","العربية"],["he","עברית"],["fa","فارسی"],["hi","हिन्दी"],["id","Bahasa Indonesia"],
+  ["vi","Tiếng Việt"],["th","ไทย"],["ja","日本語"],["zh","中文"],["ko","한국어"],["la","Latina"],["eo","Esperanto"]
+];
+const STOPS = [0,1,2,3,5,8,12,20,30,45,Infinity];   // minutes of reading at each slider stop
+const WPM = 230;                                     // reading speed used to turn words into minutes
+const NOSPACE = new Set(["ja","zh","th"]);           // scripts without spaces between words
+const RTL = new Set(["ar","he","fa"]);
+const KEY = "dailywiki.v1";
+const PER_DAY = 3;                                   // one shown plus two re-rolls
+const QUIZ_LEN = 5;
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids){
+  const n = document.createElement(tag);
+  if (props) for (const k in props){
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.slice(0,2) === "on") n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()){ if (c != null) n.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return n;
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+const num = n => Math.round(n).toLocaleString("en");
+const dateKey = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const today = () => dateKey(new Date());
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate()-1); return dateKey(d); };
+const langName = code => (LANGS.find(l => l[0] === code) || [code, code])[1];
+const sigOf = s => [s.lang, s.min, s.max].join("|");
+
+/* ---------- storage (one browser, best effort) ---------- */
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { store = {}; }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+
+/* ---------- Wikipedia API ---------- */
+class AppError extends Error { constructor(kind, msg){ super(msg || kind); this.kind = kind; } }
+async function api(lang, params){
+  const u = new URL("https://" + lang + ".wikipedia.org/w/api.php");
+  const p = Object.assign({action:"query", format:"json", formatversion:"2", origin:"*"}, params);
+  for (const k in p) u.searchParams.set(k, p[k]);
+  for (let attempt = 0; ; attempt++){             // one quiet retry, since Wikipedia sometimes asks callers to slow down
+    try {
+      const r = await fetch(u.toString());
+      if (!r.ok) throw new AppError("net");
+      const d = await r.json();
+      if (d.error) throw new AppError("api", d.error.info);
+      return d;
+    } catch (e) {
+      if (attempt >= 1 || (e && e.kind === "api")) throw (e instanceof AppError ? e : new AppError("net"));
+      await new Promise(done => setTimeout(done, 1800));
+    }
+  }
+}
+
+/* Draw n random articles that fit the settings. Step 1 asks for random pages in a
+   generous size window; step 2 looks up real word counts and keeps the ones whose
+   reading time is inside the chosen range. */
+async function drawPicks(n, s, excludeIds){
+  const lang = s.lang, nospace = NOSPACE.has(lang);
+  const minMin = STOPS[s.min], maxMin = STOPS[s.max];
+  const lo = Math.floor(nospace ? minMin*1250 : minMin*WPM*6);
+  const hi = isFinite(maxMin) ? Math.ceil(nospace ? maxMin*5000 : maxMin*WPM*45) : 0;
+  const seen = new Set(excludeIds || []);
+  const found = [];
+  for (let round = 0; round < 4 && found.length < n; round++){
+    const q = {generator:"random", grnnamespace:"0", grnfilterredir:"nonredirects", grnlimit:"50", prop:"info"};
+    if (lo > 0) q.grnminsize = String(lo);
+    if (hi > 0) q.grnmaxsize = String(hi);
+    const d = await api(lang, q);
+    const cands = ((d.query && d.query.pages) || []).filter(p => p.pageid && !seen.has(p.pageid));
+    if (!cands.length) continue;
+    const ids = cands.map(p => p.pageid).join("|");
+    let d2 = {};
+    try {
+      d2 = await api(lang, {
+        list:"search", srsearch:"pageid:" + ids, srnamespace:"0", srlimit:"50", srprop:"wordcount",
+        pageids:ids, prop:"pageimages|description|pageprops|info", inprop:"url", ppprop:"disambiguation",
+        piprop:"thumbnail", pithumbsize:"800", pilimit:"50"
+      });
+    } catch (e) { d2 = {}; }                      // without word counts, fall back to an estimate from page size
+    const wc = new Map(((d2.query && d2.query.search) || []).map(x => [x.pageid, x.wordcount]));
+    const info = new Map(((d2.query && d2.query.pages) || []).map(p => [p.pageid, p]));
+    for (const c of shuffle(cands)){
+      seen.add(c.pageid);
+      const p = info.get(c.pageid) || c;
+      if (p.pageprops && "disambiguation" in p.pageprops) continue;
+      const w = wc.get(c.pageid);
+      const hasW = !nospace && typeof w === "number" && w > 0;
+      const minutes = hasW ? w / WPM : c.length / (nospace ? 2500 : 3300);
+      if (minutes < minMin || minutes > maxMin) continue;
+      found.push({
+        id: c.pageid, title: c.title, lang: lang, sig: sigOf(s),
+        url: p.fullurl || ("https://" + lang + ".wikipedia.org/?curid=" + c.pageid),
+        desc: p.description || "",
+        thumb: p.thumbnail ? {src:p.thumbnail.source, w:p.thumbnail.width, h:p.thumbnail.height} : null,
+        minutes: minutes, words: hasW ? w : null
+      });
+      if (found.length >= n) break;
+    }
+  }
+  return found;
+}
+
+/* ---------- article text ---------- */
+const artCache = new Map(), ART_KEY = KEY + ".art";
+function savedArts(){
+  try { const a = JSON.parse(localStorage.getItem(ART_KEY)); if (a && a.date === today() && a.arts) return a; } catch (e) {}
+  return {date:today(), arts:{}};
+}
+async function loadArticle(pick){
+  if (artCache.has(pick.id)) return artCache.get(pick.id);
+  const saved = savedArts();
+  let art = saved.arts[pick.id];
+  if (!art || !Array.isArray(art.paras)){
+    const d = await api(pick.lang, {action:"parse", pageid:String(pick.id), prop:"text", disableeditsection:"1", disabletoc:"1"});
+    art = extractArticle(d.parse && d.parse.text || "");
+    if (art.paras.length){ saved.arts[pick.id] = art; try { localStorage.setItem(ART_KEY, JSON.stringify(saved)); } catch (e) {} }
+  }
+  artCache.set(pick.id, art);
+  return art;
+}
+const norm = t => t.replace(/\s+/g, " ").replace(/\(\s*\)/g, "").replace(/\[\s*\]/g, "").replace(/ +([,.;])/g, "$1").trim();
+function extractArticle(html){
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const root = doc.querySelector(".mw-parser-output") || doc.body;
+  root.querySelectorAll("style,script,table,figure,sup.reference,.reference,.mw-editsection,.navbox,.hatnote,.thumb,.infobox,.metadata,.noprint,.reflist,.mw-empty-elt,.gallery,#coordinates,.coordinates,.geo-inline,.geo-default,.geo-dms,.geo-dec,.geo-nondefault,.geo-multi-punct,.plainlinks.nourlexpansion,.sistersitebox,.ambox,.shortdescription,.Inline-Template,.mw-cite-backlink,.error,.toc").forEach(e => e.remove());
+  const paras = []; let section = "";
+  root.querySelectorAll("h2,p").forEach(node => {
+    if (node.tagName === "H2"){ section = norm(node.textContent); return; }
+    const text = norm(node.textContent);
+    if (text.length < 40) return;
+    const links = [];
+    node.querySelectorAll('a[href^="/wiki/"]').forEach(a => {
+      if (a.getAttribute("href").slice(6).includes(":")) return;
+      const t = norm(a.textContent);
+      if (t.length >= 2 && t.length <= 45 && /\p{L}/u.test(t) && !links.includes(t)) links.push(t);
+    });
+    paras.push({text, links, section});
+  });
+  return {paras};
+}
+
+/* ---------- quiz builder ---------- */
+const ABBR = new Set("dr mr mrs ms st jr sr vs etc no nr ca bzw prof vgl ev geb gest mt ft lt col gen gov sen rev approx cf ed vol pp op inc ltd co al".split(" "));
+function sentences(text, lang){
+  let parts = null;
+  if (typeof Intl !== "undefined" && Intl.Segmenter){
+    try { parts = Array.from(new Intl.Segmenter(lang === "simple" ? "en" : lang, {granularity:"sentence"}).segment(text), s => s.segment); } catch (e) { parts = null; }
+  }
+  if (!parts) parts = text.match(/[^.!?。！？]+[.!?。！？]+["”’)\]]*\s*|[^.!?。！？]+$/g) || [text];
+  // Re-join pieces that were cut after an abbreviation, an initial or an ordinal ("Dr.", "J.", "3.").
+  const out = []; let buf = "";
+  for (const part of parts){
+    buf += part;
+    const m = buf.trimEnd().match(/(?:^|[\s(])([\p{L}]{1,6}|\d{1,2})\.$/u);
+    if (m && (m[1].length === 1 || /^\d+$/.test(m[1]) || ABBR.has(m[1].toLowerCase()))) continue;
+    out.push(buf.trim()); buf = "";
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+const WORDCH = /[\p{L}\p{N}]/u;
+const isW = c => !!c && WORDCH.test(c);
+function findAll(s, term, loose){
+  const out = []; let i = -1;
+  while ((i = s.indexOf(term, i + 1)) !== -1){
+    if (loose || (!isW(s[i-1]) && !isW(s[i+term.length]))) out.push(i);
+  }
+  return out;
+}
+function yearsIn(s){
+  const out = [], re = /1[0-9]{3}|20[0-9]{2}/g, maxY = new Date().getFullYear() + 5; let m;
+  while ((m = re.exec(s))){
+    const b = s[m.index-1], a = s[m.index+4], a2 = s[m.index+5];
+    if (b && /[\d.,\/:]/.test(b)) continue;
+    if (a && /\d/.test(a)) continue;
+    if (a && /[.,]/.test(a) && a2 && /\d/.test(a2)) continue;
+    if (+m[0] > maxY) continue;
+    out.push({y:m[0], i:m.index});
+  }
+  return out;
+}
+function shapeOf(t){ return {digit:/\d/.test(t), cap:t[0] !== t[0].toLowerCase(), words:t.split(/\s+/).length}; }
+function termDistractors(ans, sentence, pool){
+  const la = ans.toLowerCase(), ls = sentence.toLowerCase(), sh = shapeOf(ans), scored = [];
+  for (const t of pool){
+    const lt = t.toLowerCase();
+    if (lt === la || lt.includes(la) || la.includes(lt) || ls.includes(lt)) continue;
+    const h = shapeOf(t);
+    if (h.digit !== sh.digit) continue;
+    let sc = Math.random() * 1.5;
+    if (h.cap === sh.cap) sc += 2;
+    const dw = Math.abs(h.words - sh.words); sc += dw === 0 ? 2 : dw === 1 ? 1 : 0;
+    const r = t.length / ans.length; if (r > 0.5 && r < 2) sc += 1;
+    scored.push([sc, t]);
+  }
+  scored.sort((a, b) => b[0] - a[0]);
+  const out = [];
+  for (const pair of scored){
+    const lt = pair[1].toLowerCase();
+    if (out.some(o => { const lo = o.toLowerCase(); return lo.includes(lt) || lt.includes(lo); })) continue;
+    out.push(pair[1]);
+    if (out.length === 3) return out;
+  }
+  return null;
+}
+function yearDistractors(y, sentence, allYears){
+  const n = +y, maxY = new Date().getFullYear();
+  const near = Array.from(new Set(allYears)).filter(v => v !== y && !sentence.includes(v)).sort((a, b) => Math.abs(a-n) - Math.abs(b-n)).slice(0, 6);
+  const out = shuffle(near).slice(0, 3);
+  let guard = 0;
+  while (out.length < 3 && guard++ < 200){
+    const v = String(n + (Math.random() < 0.5 ? -1 : 1) * (2 + Math.floor(Math.random() * 28)));
+    if (+v > maxY || +v < 1000 || v === y || out.includes(v) || sentence.includes(v)) continue;
+    out.push(v);
+  }
+  return out.length === 3 ? out : null;
+}
+function buildQuiz(art, pick, introOnly){
+  const loose = NOSPACE.has(pick.lang);
+  const minLen = loose ? 18 : 45, maxLen = loose ? 150 : 280;
+  const tl = pick.title.toLowerCase();
+  const okTerm = t => { const lt = t.toLowerCase(); return t.length >= (loose ? 2 : 3) && !tl.includes(lt) && !lt.includes(tl); };
+  const pool = [], allYears = [];
+  art.paras.forEach(p => { p.links.forEach(l => { if (okTerm(l) && !pool.includes(l)) pool.push(l); }); yearsIn(p.text).forEach(o => allYears.push(o.y)); });
+  const cands = [];
+  (introOnly ? art.paras.filter(p => !p.section) : art.paras).forEach(p => {
+    for (const s of sentences(p.text, pick.lang)){
+      if (s.length < minLen || s.length > maxLen) continue;
+      const opts = [];
+      for (const l of p.links){ if (okTerm(l)){ const at = findAll(s, l, loose); if (at.length === 1) opts.push({type:"term", answer:l, i:at[0]}); } }
+      const ys = yearsIn(s);
+      for (const o of ys){ if (ys.filter(x => x.y === o.y).length === 1) opts.push({type:"year", answer:o.y, i:o.i}); }
+      if (opts.length) cands.push({s, section:p.section, opts});
+    }
+  });
+  const used = new Set(), quiz = []; let yearCount = 0;
+  const tryCand = c => {
+    if (c.done) return false;
+    const terms = shuffle(c.opts.filter(o => o.type === "term")), years = shuffle(c.opts.filter(o => o.type === "year"));
+    const order = Math.random() < 0.7 ? terms.concat(years) : years.concat(terms);
+    for (const o of order){
+      if (used.has(o.answer.toLowerCase())) continue;
+      if (o.type === "year" && yearCount >= 2) continue;
+      const wrong = o.type === "term" ? termDistractors(o.answer, c.s, pool) : yearDistractors(o.answer, c.s, allYears);
+      if (!wrong) continue;
+      used.add(o.answer.toLowerCase()); if (o.type === "year") yearCount++;
+      c.done = true;
+      quiz.push({sec:c.section, b:c.s.slice(0, o.i), a:c.s.slice(o.i + o.answer.length), ans:o.answer, opts:shuffle([o.answer].concat(wrong)), pos:cands.indexOf(c)});
+      return true;
+    }
+    return false;
+  };
+  const k = Math.min(QUIZ_LEN, cands.length);
+  for (let i = 0; i < k; i++){               // one question from each fifth of the article
+    const bucket = shuffle(cands.slice(Math.floor(i*cands.length/k), Math.floor((i+1)*cands.length/k)));
+    for (const c of bucket){ if (tryCand(c)) break; }
+  }
+  if (quiz.length < QUIZ_LEN){ for (const c of shuffle(cands)){ if (quiz.length >= QUIZ_LEN) break; tryCand(c); } }
+  quiz.sort((x, y) => x.pos - y.pos);
+  return quiz.map(q => ({sec:q.sec, b:q.b, a:q.a, ans:q.ans, opts:q.opts}));
+}
+
+/* ---------- settings panel ---------- */
+const DEFAULTS = (() => {
+  const nav = (navigator.language || "en").toLowerCase().split("-")[0].replace(/^(nb|nn)$/, "no");
+  return {lang: LANGS.some(l => l[0] === nav) ? nav : "en", min:2, max:5};
+})();
+function fmtRange(a, b, lang){
+  const lo = STOPS[a], hi = STOPS[b];
+  const mins = !isFinite(hi) ? (lo === 0 ? "Any length" : lo + " minutes or more") : (lo === 0 ? "Up to " + hi + " minutes" : lo + " to " + hi + " minutes");
+  if (NOSPACE.has(lang) || (lo === 0 && !isFinite(hi))) return {mins, words:""};
+  const words = !isFinite(hi) ? "about " + num(lo*WPM) + " words or more" : (lo === 0 ? "up to about " + num(hi*WPM) + " words" : "about " + num(lo*WPM) + " to " + num(hi*WPM) + " words");
+  return {mins, words};
+}
+function paintRange(){
+  const a = +$("len-min").value, b = +$("len-max").value, f = $("len-fill");
+  f.style.left = "calc(14px + (100% - 28px) * " + (a/10) + ")";
+  f.style.width = "calc((100% - 28px) * " + ((b-a)/10) + ")";
+  const r = fmtRange(a, b, $("lang").value);
+  $("len-read").replaceChildren(el("b", {text:r.mins}), r.words ? " (" + r.words + ")" : "");
+  $("len-min").setAttribute("aria-valuetext", STOPS[a] + " minutes");
+  $("len-max").setAttribute("aria-valuetext", isFinite(STOPS[b]) ? STOPS[b] + " minutes" : "no upper limit");
+}
+function initSettings(){
+  const sel = $("lang");
+  LANGS.forEach(l => sel.append(el("option", {value:l[0], text:l[1] + (l[0] === "simple" ? "" : " (" + l[0] + ")")})));
+  STOPS.forEach(v => $("ticks").append(el("span", {text:isFinite(v) ? String(v) : "∞"})));
+  const s = store.settings || DEFAULTS;
+  sel.value = s.lang; $("len-min").value = s.min; $("len-max").value = s.max;
+  $("len-min").addEventListener("input", () => { if (+$("len-min").value >= +$("len-max").value) $("len-min").value = +$("len-max").value - 1; paintRange(); });
+  $("len-max").addEventListener("input", () => { if (+$("len-max").value <= +$("len-min").value) $("len-max").value = +$("len-min").value + 1; paintRange(); });
+  sel.addEventListener("change", paintRange);
+  paintRange();
+  $("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
+  $("btn-save").addEventListener("click", onSave);
+}
+function toggleSettings(open){
+  $("settings").hidden = !open;
+  $("btn-settings").setAttribute("aria-expanded", String(open));
+  const first = !store.settings;
+  $("settings-h").textContent = first ? "Choose your daily article" : "Settings";
+  $("btn-save").textContent = first ? "Draw today's articles" : "Save settings";
+  $("settings-note").textContent = first ? "You can change both at any time." : "Changes apply to the articles you have not revealed yet today, and from tomorrow.";
+}
+function onSave(){
+  const first = !store.settings;
+  store.settings = {lang:$("lang").value, min:+$("len-min").value, max:+$("len-max").value};
+  save(); toggleSettings(false);
+  if (first || !store.day || !store.day.picks || !store.day.picks.length) startDay();
+  else { notice("Saved. Your next re-roll and tomorrow's articles will use the new settings."); renderDeck(); }
+}
+
+/* ---------- notices ---------- */
+let noticeAction = null, noticeTimer = 0;
+function notice(text, opts){
+  opts = opts || {};
+  clearTimeout(noticeTimer);
+  $("notice").hidden = !text; $("notice").className = "notice" + (opts.err ? " err" : "");
+  $("notice-text").textContent = text || "";
+  noticeAction = opts.retry || null; $("notice-btn").hidden = !noticeAction;
+  if (text && !opts.err && !opts.sticky) noticeTimer = setTimeout(() => notice(""), 6000);
+}
+const errText = e => e && e.kind === "none" ? "No article matched that language and length. Widen the length range in Settings and try again."
+  : "Could not reach Wikipedia. Check your connection and try again. If you have drawn a lot of articles in a row, wait a minute first.";
+
+/* ---------- day flow ---------- */
+let busy = false;
+async function startDay(){
+  if (busy) return; busy = true;
+  $("main").hidden = true;
+  notice("Drawing today's three articles…", {sticky:true});
+  try {
+    const picks = await drawPicks(PER_DAY, store.settings, []);
+    if (!picks.length) throw new AppError("none");
+    store.day = {date:today(), picks, revealed:1, current:0, data:{}};
+    save(); notice("");
+    renderAll();
+  } catch (e) { notice(errText(e), {err:true, retry:startDay}); }
+  busy = false;
+}
+async function reroll(){
+  const day = store.day;
+  if (busy || !day || day.revealed >= PER_DAY) return;
+  busy = true; $("btn-reroll").disabled = true;
+  try {
+    const sig = sigOf(store.settings), hidden = day.picks.slice(day.revealed);
+    if (!hidden.length || hidden[0].sig !== sig){     // settings changed, or the day started short
+      $("btn-reroll").textContent = "Drawing…";
+      const fresh = await drawPicks(PER_DAY - day.revealed, store.settings, day.picks.map(p => p.id));
+      if (!fresh.length) throw new AppError("none");
+      day.picks = day.picks.slice(0, day.revealed).concat(fresh);
+    }
+    day.revealed++; day.current = day.revealed - 1;
+    save(); notice("");
+    renderAll();
+    $("article").scrollIntoView({block:"nearest"});
+  } catch (e) { notice(errText(e), {err:true}); renderDeck(); }
+  busy = false;
+}
+function renderHeader(){
+  const d = new Date();
+  $("leaf-m").textContent = d.toLocaleDateString("en-GB", {month:"short"}).toUpperCase();
+  $("leaf-d").textContent = String(d.getDate());
+  $("weekday").textContent = d.toLocaleDateString("en-GB", {weekday:"long"});
+  const st = store.streak, live = st && (st.last === today() || st.last === yesterday()) ? st.count : 0;
+  $("streak").hidden = !live; $("streak").textContent = live + "-day streak";
+}
+function renderDeck(){
+  const day = store.day, slots = $("slots"); slots.replaceChildren();
+  for (let i = 0; i < PER_DAY; i++){
+    if (i < day.revealed && day.picks[i]){
+      const p = day.picks[i], dt = day.data[p.id];
+      const done = dt && dt.quiz && dt.quiz.length && dt.picked.every(v => v != null);
+      slots.append(el("button", {class:"slot", type:"button", "aria-pressed":String(i === day.current), onclick:() => { if (day.current !== i){ day.current = i; save(); renderAll(); } }},
+        el("span", {class:"no", text:"No. " + (i+1)}),
+        el("span", {class:"ttl", text:p.title, lang:p.lang, dir:RTL.has(p.lang) ? "rtl" : null}),
+        done ? el("span", {class:"sc", text:"Quiz " + dt.quiz.filter((q, j) => q.opts[dt.picked[j]] === q.ans).length + "/" + dt.quiz.length}) : null));
+    } else {
+      slots.append(el("div", {class:"slot hid"}, el("span", {class:"no", text:"No. " + (i+1)}), el("span", {class:"ttl", text:"Hidden"})));
+    }
+  }
+  const left = PER_DAY - day.revealed, b = $("btn-reroll");
+  b.disabled = left <= 0;
+  b.textContent = left > 0 ? "Re-roll" : "No re-rolls left";
+  $("reroll-note").textContent = left > 0 ? left + " of 2 re-rolls left today. Earlier draws stay open." : "Next draw in " + nextDraw() + ".";
+}
+
+/* ---------- article view ---------- */
+let viewToken = 0;
+function renderAll(){
+  renderHeader();
+  $("main").hidden = false;
+  renderDeck();
+  showCurrent();
+}
+async function showCurrent(){
+  const day = store.day, pick = day.picks[day.current], tok = ++viewToken;
+  const rtl = RTL.has(pick.lang) ? "rtl" : null;
+  const body = el("div", {class:"read", id:"art-body", lang:pick.lang, dir:rtl},
+    el("div", {class:"skel"}), el("div", {class:"skel", style:"width:92%"}), el("div", {class:"skel", style:"width:70%"}));
+  const meta = el("p", {class:"small", id:"art-meta", text:metaText(pick, null)});
+  $("article").replaceChildren(
+    pick.thumb ? el("img", {class:"hero", src:pick.thumb.src, width:pick.thumb.w, height:pick.thumb.h, alt:"", onerror:ev => ev.target.remove()}) : null,
+    el("div", {class:"art-in"},
+      el("div", {class:"art-head"},
+        el("p", {class:"eyebrow", text:"Today's article, draw " + (day.current+1) + " of " + PER_DAY}),
+        el("h2", {text:pick.title, lang:pick.lang, dir:rtl}),
+        pick.desc ? el("p", {class:"art-desc", text:pick.desc, lang:pick.lang, dir:rtl}) : null,
+        meta),
+      body,
+      el("div", {class:"art-act", id:"art-act"},
+        el("a", {class:"btn accent", href:pick.url, target:"_blank", rel:"noopener", text:"Read on Wikipedia"}))));
+  $("quiz").replaceChildren(el("h2", {text:"Quiz"}), el("p", {class:"small", text:"Loading the article…"}));
+  let art;
+  try { art = await loadArticle(pick); }
+  catch (e) {
+    if (tok !== viewToken) return;
+    body.replaceChildren(el("p", {text:"The article text could not be loaded. You can still open it on Wikipedia."}),
+      el("div", null, el("button", {class:"btn ghost", type:"button", text:"Try again", onclick:showCurrent})));
+    $("quiz").replaceChildren(el("h2", {text:"Quiz"}), el("p", {class:"small", text:"The quiz needs the article text. Try again once it loads."}));
+    return;
+  }
+  if (tok !== viewToken) return;
+  meta.textContent = metaText(pick, art);
+  const paras = art.paras, leadN = paras.filter(p => !p.section).length || Math.min(3, paras.length);
+  const addParas = (from, to) => {
+    let sec = from > 0 ? paras[from-1].section : "";
+    for (let i = from; i < to; i++){
+      if (paras[i].section !== sec){ sec = paras[i].section; body.append(el("h3", {text:sec, "data-more":from >= leadN ? "1" : null})); }
+      body.append(el("p", {text:paras[i].text, "data-more":from >= leadN ? "1" : null}));
+    }
+  };
+  body.replaceChildren();
+  if (!paras.length) body.append(el("p", {text:"This article has no running text to show here. Open it on Wikipedia instead."}));
+  addParas(0, leadN);
+  if (paras.length > leadN){
+    let open = false;
+    const btn = el("button", {class:"btn ghost", type:"button", "aria-expanded":"false", text:"Show the full text here", onclick:() => {
+      open = !open;
+      if (open) addParas(leadN, paras.length); else body.querySelectorAll("[data-more]").forEach(n => n.remove());
+      btn.textContent = open ? "Show the introduction only" : "Show the full text here";
+      btn.setAttribute("aria-expanded", String(open));
+    }});
+    $("art-act").append(btn);
+  }
+  renderQuiz(pick, art);
+}
+function countWords(art, lang){
+  const text = art.paras.map(p => p.text).join(" ");
+  return NOSPACE.has(lang) ? null : text.split(/\s+/).filter(Boolean).length;
+}
+function metaText(pick, art){
+  const words = pick.words || (art ? countWords(art, pick.lang) : null);
+  const bits = [langName(pick.lang), "about " + Math.max(1, Math.round(pick.minutes)) + " min to read"];
+  if (words) bits.push(num(words) + " words");
+  return bits.join(" · ");
+}
+
+/* ---------- quiz view ---------- */
+function renderQuiz(pick, art){
+  const day = store.day, box = $("quiz"), dt = day.data[pick.id];
+  const head = el("div", {class:"quiz-head"}, el("h2", {text:"Quiz"}));
+  box.replaceChildren(head);
+  if (!dt){
+    const start = introOnly => {
+      let quiz = buildQuiz(art, pick, introOnly), note = "";
+      if (introOnly && quiz.length < 3){ quiz = buildQuiz(art, pick, false); note = "The introduction was too short for a quiz, so these questions cover the whole article."; }
+      day.data[pick.id] = {quiz, picked:quiz.map(() => null), note};
+      save(); renderQuiz(pick, art);
+      box.scrollIntoView({block:"start", behavior:"smooth"});
+    };
+    const split = art.paras.some(p => !p.section) && art.paras.some(p => p.section);
+    box.append(
+      el("p", {text:"Read the article first. Then fill the gaps in up to " + QUIZ_LEN + " sentences taken from it."}),
+      el("div", {class:"art-act"},
+        el("button", {class:"btn", type:"button", text:split ? "Quiz me on the whole article" : "Start the quiz", onclick:() => start(false)}),
+        split ? el("button", {class:"btn ghost", type:"button", text:"Introduction only", onclick:() => start(true)}) : null));
+    return;
+  }
+  if (!dt.quiz.length){
+    box.append(el("p", {text:"This article has too little running text for a fair quiz. Use a re-roll, or raise the shortest length in Settings."}));
+    return;
+  }
+  head.append(quizDots(dt));
+  if (dt.note) box.append(el("p", {class:"small", text:dt.note}));
+  const rtl = RTL.has(pick.lang) ? "rtl" : null;
+  dt.quiz.forEach((q, qi) => {
+    const chosen = dt.picked[qi], answered = chosen != null, right = answered && q.opts[chosen] === q.ans;
+    const gap = el("span", {class:"gap" + (answered ? (right ? " ok" : " no") : ""), text:answered ? q.ans : "\u00a0"});
+    box.append(el("div", {class:"q"},
+      el("p", {class:"eyebrow", text:"Question " + (qi+1) + " of " + dt.quiz.length + " · " + (q.sec ? "from “" + q.sec + "”" : "from the introduction")}),
+      el("p", {class:"q-text", lang:pick.lang, dir:rtl}, q.b, gap, q.a),
+      el("div", {class:"opts", role:"group", "aria-label":"Answers for question " + (qi+1)}, q.opts.map((o, oi) => {
+        const isAns = o === q.ans, cls = answered ? (isAns ? " ok" : oi === chosen ? " no" : "") : "";
+        return el("button", {class:"opt" + cls, type:"button", disabled:answered, lang:pick.lang, onclick:() => {
+          dt.picked[qi] = oi;
+          if (quizDone(dt)) bumpStreak();
+          save(); renderQuiz(pick, art); renderDeck(); renderHeader();
+        }}, el("span", {text:o}), answered && isAns ? el("span", {class:"tag", lang:"en", text:"Correct"}) : answered && oi === chosen ? el("span", {class:"tag", lang:"en", text:"Your answer"}) : null);
+      }))));
+  });
+  if (quizDone(dt)) box.append(el("div", {class:"score"}, el("b", {text:quizScore(dt) + " of " + dt.quiz.length + " correct"}),
+    el("span", {class:"small", text:"Next draw in " + nextDraw() + "."})));
+}
+const quizDone = dt => !!(dt && dt.quiz && dt.quiz.length && dt.picked.every(v => v != null));
+const quizScore = dt => dt.quiz.filter((q, j) => q.opts[dt.picked[j]] === q.ans).length;
+function nextDraw(){
+  const n = new Date(), mins = Math.max(1, Math.ceil((new Date(n.getFullYear(), n.getMonth(), n.getDate()+1) - n) / 60000)), h = Math.floor(mins/60);
+  return h ? h + " h " + (mins % 60) + " min" : mins + " min";
+}
+function quizDots(dt){
+  const done = dt.picked.filter(v => v != null).length;
+  return el("div", {class:"dots", role:"img", "aria-label":done + " of " + dt.quiz.length + " answered, " + quizScore(dt) + " correct"},
+    dt.quiz.map((q, j) => el("span", {class:"dot" + (dt.picked[j] == null ? "" : q.opts[dt.picked[j]] === q.ans ? " ok" : " no")})));
+}
+/* Keep a short record of past days: what was revealed and how the quiz went. */
+function archiveDay(){
+  const d = store.day;
+  if (!d || !d.picks || !d.picks.length || d.date === today()) return;
+  const hist = store.history || [];
+  if (!hist.some(h => h.date === d.date)){
+    hist.unshift({date:d.date, items:d.picks.slice(0, d.revealed).map(p => { const dt = d.data && d.data[p.id]; return {t:p.title, u:p.url, l:p.lang, s:quizDone(dt) ? quizScore(dt) + "/" + dt.quiz.length : ""}; })});
+    store.history = hist.slice(0, 30); save();
+  }
+}
+function renderHistory(){
+  const hist = store.history || [], list = $("hist-list");
+  $("history").hidden = !hist.length; list.replaceChildren();
+  hist.forEach(h => {
+    const p = h.date.split("-"), d = new Date(+p[0], +p[1]-1, +p[2]);
+    list.append(el("li", null, el("span", {class:"eyebrow", text:d.toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"})}),
+      (h.items || []).map(it => el("span", null,
+        /^https:\/\//.test(it.u || "") ? el("a", {href:it.u, target:"_blank", rel:"noopener", text:it.t, lang:it.l}) : el("span", {text:it.t}),
+        it.s ? el("span", {class:"small", text:"  quiz " + it.s}) : null))));
+  });
+}
+function bumpStreak(){
+  const st = store.streak || {count:0, last:""};
+  if (st.last === today()) return;
+  st.count = st.last === yesterday() ? st.count + 1 : 1; st.last = today();
+  store.streak = st;
+}
+
+/* ---------- boot ---------- */
+function boot(){
+  renderHeader(); archiveDay(); renderHistory();
+  if (!store.settings){ toggleSettings(true); return; }
+  if (store.day && store.day.date === today() && store.day.picks && store.day.picks.length){ notice(""); renderAll(); }
+  else startDay();
+}
+initSettings();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+$("btn-reroll").addEventListener("click", reroll);
+$("notice-btn").addEventListener("click", () => { if (noticeAction) noticeAction(); });
+document.addEventListener("visibilitychange", () => {   // roll over to the new day if the app was left open
+  if (!document.hidden && store.settings && (!store.day || store.day.date !== today())) boot();
+});
+boot();
+</script>
+</body>
+</html>
