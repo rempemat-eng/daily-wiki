@@ -16,6 +16,7 @@ Live at https://rempemat-eng.github.io/daily-wiki/
 
 - `index.html` holds the whole app. It calls the Wikipedia API directly from the browser.
 - `sw.js` keeps the app shell available so it opens without a connection.
+- Optional topics use Wikipedia's own article-topic search, in random order, so no AI is involved in the draw.
 - Settings, today's draws, quiz answers, streak and the last 30 days are stored in the browser only.
 - The site is served from the `gh-pages` branch, which mirrors `main`.
 

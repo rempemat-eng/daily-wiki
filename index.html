@@ -91,6 +91,9 @@ select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid va
 .range input:focus-visible::-moz-range-thumb{outline:3px solid var(--accent);outline-offset:2px}
 .ticks{display:flex;justify-content:space-between;padding:0 4px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ticks span{width:20px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:8px 13px;min-height:40px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .readout{font-size:15px}
 .readout b{font-weight:700}
 .settings-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
@@ -192,6 +195,11 @@ footer a{color:inherit}
       <div class="ticks" id="ticks" aria-hidden="true"></div>
       <p class="readout" id="len-read"></p>
     </div>
+    <div class="field">
+      <span class="lab" id="topic-lab">Topics, optional</span>
+      <div class="chips" id="topics" role="group" aria-labelledby="topic-lab"></div>
+      <p class="readout" id="topic-read"></p>
+    </div>
     <div class="settings-foot">
       <button class="btn accent" id="btn-save" type="button">Save settings</button>
       <p class="small" id="settings-note"></p>
@@ -239,6 +247,17 @@ const RTL = new Set(["ar","he","fa"]);
 const KEY = "dailywiki.v1";
 const PER_DAY = 3;                                   // one shown plus two re-rolls
 const QUIZ_LEN = 5;
+/* Optional topics. The keys are Wikipedia's own article-topic labels, which work in every language edition. */
+const TOPICS = [
+  ["business-and-economics","Economics and business"],["biology","Biology"],["chemistry","Chemistry"],["physics","Physics"],
+  ["mathematics","Mathematics"],["space","Space"],["earth-and-environment","Earth and environment"],["medicine-and-health","Medicine and health"],
+  ["computing","Computing"],["technology","Technology"],["engineering","Engineering"],["history","History"],
+  ["politics-and-government","Politics and government"],["society","Society"],["military-and-warfare","Military"],
+  ["philosophy-and-religion","Philosophy and religion"],["education","Education"],["linguistics","Language"],["literature","Literature"],
+  ["music","Music"],["films","Film"],["visual-arts","Visual arts"],["architecture","Architecture"],["sports","Sport"],
+  ["food-and-drink","Food and drink"],["transportation","Transport"],["geographical","Geography"],["biography","Biographies"]
+];
+const topicName = key => (TOPICS.find(t => t[0] === key) || [key, key])[1];
 
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -261,7 +280,7 @@ const dateKey = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+
 const today = () => dateKey(new Date());
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate()-1); return dateKey(d); };
 const langName = code => (LANGS.find(l => l[0] === code) || [code, code])[1];
-const sigOf = s => [s.lang, s.min, s.max].join("|");
+const sigOf = s => [s.lang, s.min, s.max].join("|") + (s.topics && s.topics.length ? "|" + s.topics.slice().sort().join(",") : "");
 
 /* ---------- storage (one browser, best effort) ---------- */
 let store = {};
@@ -291,7 +310,49 @@ async function api(lang, params){
 /* Draw n random articles that fit the settings. Step 1 asks for random pages in a
    generous size window; step 2 looks up real word counts and keeps the ones whose
    reading time is inside the chosen range. */
+const pickFrom = (c, p, minutes, words, s, topic) => ({
+  id: c.pageid, title: c.title, lang: s.lang, sig: sigOf(s), topic: topic || "",
+  url: p.fullurl || ("https://" + s.lang + ".wikipedia.org/?curid=" + c.pageid),
+  desc: p.description || "",
+  thumb: p.thumbnail ? {src:p.thumbnail.source, w:p.thumbnail.width, h:p.thumbnail.height} : null,
+  minutes: minutes, words: words
+});
+/* Topic draw: ask Wikipedia's search for articles tagged with one chosen topic, in random order and with
+   their word counts, keep the ones inside the length range, then fetch details for a few of them.
+   With several topics selected, each round uses a different one so the day's three draws are spread out. */
+async function drawByTopic(n, s, excludeIds){
+  const lang = s.lang, nospace = NOSPACE.has(lang), minMin = STOPS[s.min], maxMin = STOPS[s.max];
+  const seen = new Set(excludeIds || []), found = [], order = shuffle(s.topics);
+  const limit = minMin >= 12 ? "500" : "150";          // long articles are rare, so look through more results
+  for (let round = 0; round < 6 && found.length < n; round++){
+    const topic = order[round % order.length];
+    const d = await api(lang, {list:"search", srsearch:"articletopic:" + topic, srnamespace:"0", srsort:"random", srlimit:limit, srprop:"wordcount|size"});
+    const hits = ((d.query && d.query.search) || []).filter(h => {
+      if (!h.pageid || seen.has(h.pageid)) return false;
+      const m = nospace ? h.size / 2500 : h.wordcount / WPM;
+      return m >= minMin && m <= maxMin;
+    });
+    const cands = shuffle(hits).slice(0, 8);
+    if (!cands.length) continue;
+    let d2 = {};
+    try {
+      d2 = await api(lang, {pageids:cands.map(h => h.pageid).join("|"), prop:"pageimages|description|pageprops|info", inprop:"url",
+        ppprop:"disambiguation", piprop:"thumbnail", pithumbsize:"800", pilimit:"50"});
+    } catch (e) { d2 = {}; }
+    const info = new Map(((d2.query && d2.query.pages) || []).map(p => [p.pageid, p]));
+    let take = order.length > 1 ? 1 : n - found.length;
+    for (const h of cands){
+      const p = info.get(h.pageid) || {};
+      if (p.pageprops && "disambiguation" in p.pageprops) continue;
+      seen.add(h.pageid);
+      found.push(pickFrom(h, p, nospace ? h.size / 2500 : h.wordcount / WPM, nospace ? null : h.wordcount, s, topic));
+      if (--take <= 0 || found.length >= n) break;
+    }
+  }
+  return found;
+}
 async function drawPicks(n, s, excludeIds){
+  if (s.topics && s.topics.length) return drawByTopic(n, s, excludeIds);
   const lang = s.lang, nospace = NOSPACE.has(lang);
   const minMin = STOPS[s.min], maxMin = STOPS[s.max];
   const lo = Math.floor(nospace ? minMin*1250 : minMin*WPM*6);
@@ -324,13 +385,7 @@ async function drawPicks(n, s, excludeIds){
       const hasW = !nospace && typeof w === "number" && w > 0;
       const minutes = hasW ? w / WPM : c.length / (nospace ? 2500 : 3300);
       if (minutes < minMin || minutes > maxMin) continue;
-      found.push({
-        id: c.pageid, title: c.title, lang: lang, sig: sigOf(s),
-        url: p.fullurl || ("https://" + lang + ".wikipedia.org/?curid=" + c.pageid),
-        desc: p.description || "",
-        thumb: p.thumbnail ? {src:p.thumbnail.source, w:p.thumbnail.width, h:p.thumbnail.height} : null,
-        minutes: minutes, words: hasW ? w : null
-      });
+      found.push(pickFrom(c, p, minutes, hasW ? w : null, s, ""));
       if (found.length >= n) break;
     }
   }
@@ -500,7 +555,7 @@ function buildQuiz(art, pick, introOnly){
 /* ---------- settings panel ---------- */
 const DEFAULTS = (() => {
   const nav = (navigator.language || "en").toLowerCase().split("-")[0].replace(/^(nb|nn)$/, "no");
-  return {lang: LANGS.some(l => l[0] === nav) ? nav : "en", min:2, max:5};
+  return {lang: LANGS.some(l => l[0] === nav) ? nav : "en", min:2, max:5, topics:[]};
 })();
 function fmtRange(a, b, lang){
   const lo = STOPS[a], hi = STOPS[b];
@@ -518,7 +573,17 @@ function paintRange(){
   $("len-min").setAttribute("aria-valuetext", STOPS[a] + " minutes");
   $("len-max").setAttribute("aria-valuetext", isFinite(STOPS[b]) ? STOPS[b] + " minutes" : "no upper limit");
 }
+function chosenTopics(){ return Array.from($("topics").querySelectorAll('[aria-pressed="true"]'), b => b.dataset.key); }
+function paintTopics(){
+  const t = chosenTopics();
+  $("topic-read").replaceChildren(el("b", {text:t.length ? (t.length === 1 ? "1 topic" : t.length + " topics") : "Any topic"}),
+    t.length ? ": random articles from " + (t.length === 1 ? "this topic only." : "these topics, spread across them.") : ": fully random articles. Tap topics to narrow the draw.");
+}
 function initSettings(){
+  const picked = (store.settings && store.settings.topics) || [];
+  TOPICS.forEach(t => $("topics").append(el("button", {class:"chip", type:"button", "data-key":t[0], "aria-pressed":String(picked.includes(t[0])), text:t[1],
+    onclick:ev => { const b = ev.currentTarget; b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); paintTopics(); }})));
+  paintTopics();
   const sel = $("lang");
   LANGS.forEach(l => sel.append(el("option", {value:l[0], text:l[1] + (l[0] === "simple" ? "" : " (" + l[0] + ")")})));
   STOPS.forEach(v => $("ticks").append(el("span", {text:isFinite(v) ? String(v) : "∞"})));
@@ -537,11 +602,11 @@ function toggleSettings(open){
   const first = !store.settings;
   $("settings-h").textContent = first ? "Choose your daily article" : "Settings";
   $("btn-save").textContent = first ? "Draw today's articles" : "Save settings";
-  $("settings-note").textContent = first ? "You can change both at any time." : "Changes apply to the articles you have not revealed yet today, and from tomorrow.";
+  $("settings-note").textContent = first ? "You can change these at any time." : "Changes apply to the articles you have not revealed yet today, and from tomorrow.";
 }
 function onSave(){
   const first = !store.settings;
-  store.settings = {lang:$("lang").value, min:+$("len-min").value, max:+$("len-max").value};
+  store.settings = {lang:$("lang").value, min:+$("len-min").value, max:+$("len-max").value, topics:chosenTopics()};
   save(); toggleSettings(false);
   if (first || !store.day || !store.day.picks || !store.day.picks.length) startDay();
   else { notice("Saved. Your next re-roll and tomorrow's articles will use the new settings."); renderDeck(); }
@@ -557,7 +622,7 @@ function notice(text, opts){
   noticeAction = opts.retry || null; $("notice-btn").hidden = !noticeAction;
   if (text && !opts.err && !opts.sticky) noticeTimer = setTimeout(() => notice(""), 6000);
 }
-const errText = e => e && e.kind === "none" ? "No article matched that language and length. Widen the length range in Settings and try again."
+const errText = e => e && e.kind === "none" ? "No article matched your language, length and topics. Widen the length range or the topics in Settings and try again."
   : "Could not reach Wikipedia. Check your connection and try again. If you have drawn a lot of articles in a row, wait a minute first.";
 
 /* ---------- day flow ---------- */
@@ -688,7 +753,7 @@ function countWords(art, lang){
 }
 function metaText(pick, art){
   const words = pick.words || (art ? countWords(art, pick.lang) : null);
-  const bits = [langName(pick.lang), "about " + Math.max(1, Math.round(pick.minutes)) + " min to read"];
+  const bits = (pick.topic ? [topicName(pick.topic)] : []).concat([langName(pick.lang), "about " + Math.max(1, Math.round(pick.minutes)) + " min to read"]);
   if (words) bits.push(num(words) + " words");
   return bits.join(" · ");
 }
